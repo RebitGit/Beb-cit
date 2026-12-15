@@ -1,5 +1,5 @@
 <?php
-// request_action.php — обработка действий с заявками (ПЗ 7)
+// request_action.php — обработка действий с заявками (ПЗ 7 + смена статуса в любое время)
 session_start();
 if (!isset($_SESSION['user_id'])) {
     header('Location: login.php');
@@ -21,7 +21,10 @@ if (!hash_equals($_SESSION['csrf_token'], $csrf)) {
 
 $action = $_POST['action'] ?? '';
 
-// ОТПРАВКА ЗАЯВКИ
+// Список допустимых статусов
+$allowedStatuses = ['pending', 'in_progress', 'accepted', 'rejected', 'cancelled'];
+
+// === ОТПРАВКА ЗАЯВКИ ===
 if ($action === 'send') {
     $offerId = (int) ($_POST['offer_id'] ?? 0);
     $message = trim($_POST['message'] ?? '');
@@ -69,16 +72,21 @@ if ($action === 'send') {
     exit;
 }
 
-// ACCEPT / REJECT
-if ($action === 'accept' || $action === 'reject') {
+// === СМЕНА СТАТУСА В ЛЮБОЕ ВРЕМЯ (receiver) ===
+if ($action === 'set_status') {
     $requestId = (int) ($_POST['request_id'] ?? 0);
-    $newStatus = ($action === 'accept') ? 'accepted' : 'rejected';
+    $newStatus = trim($_POST['new_status'] ?? '');
+
+    if (!in_array($newStatus, $allowedStatuses, true)) {
+        http_response_code(400);
+        exit('Недопустимый статус');
+    }
 
     $stmt = $pdo->prepare(
         'UPDATE requests SET status = ?, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND receiver_id = ? AND status = ?'
+         WHERE id = ? AND receiver_id = ?'
     );
-    $stmt->execute([$newStatus, $requestId, $userId, 'pending']);
+    $stmt->execute([$newStatus, $requestId, $userId]);
 
     if ($stmt->rowCount() === 0) {
         http_response_code(403);
@@ -89,15 +97,35 @@ if ($action === 'accept' || $action === 'reject') {
     exit;
 }
 
-// CANCEL
+// === ACCEPT / REJECT (совместимость) ===
+if ($action === 'accept' || $action === 'reject') {
+    $requestId = (int) ($_POST['request_id'] ?? 0);
+    $newStatus = ($action === 'accept') ? 'accepted' : 'rejected';
+
+    $stmt = $pdo->prepare(
+        'UPDATE requests SET status = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND receiver_id = ?'
+    );
+    $stmt->execute([$newStatus, $requestId, $userId]);
+
+    if ($stmt->rowCount() === 0) {
+        http_response_code(403);
+        exit('Действие недоступно');
+    }
+
+    header('Location: dashboard.php?page=requests_in&done=1');
+    exit;
+}
+
+// === ОТМЕНА (отправитель, в любое время) ===
 if ($action === 'cancel') {
     $requestId = (int) ($_POST['request_id'] ?? 0);
 
     $stmt = $pdo->prepare(
         'UPDATE requests SET status = ?, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND sender_id = ? AND status = ?'
+         WHERE id = ? AND sender_id = ?'
     );
-    $stmt->execute(['cancelled', $requestId, $userId, 'pending']);
+    $stmt->execute(['cancelled', $requestId, $userId]);
 
     if ($stmt->rowCount() === 0) {
         http_response_code(403);
