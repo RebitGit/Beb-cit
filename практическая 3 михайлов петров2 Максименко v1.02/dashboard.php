@@ -12,7 +12,7 @@ require_once 'db.php';
 $userId = (int) $_SESSION['user_id'];
 $message = '';
 
-// CSRF токен для форм смены статуса
+// CSRF токен
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
@@ -380,12 +380,14 @@ function renderOfferImage($image, $title = '') {
     return '';
 }
 
+// === ОБНОВЛЕНО: новый статус in_progress ===
 function statusLabel($s) {
     $map = [
-        'pending'   => 'Ожидает',
-        'accepted'  => 'Принята',
-        'rejected'  => 'Отклонена',
-        'cancelled' => 'Отменена',
+        'pending'     => 'Ожидает',
+        'in_progress' => 'В работе',
+        'accepted'    => 'Принята',
+        'rejected'    => 'Отклонена',
+        'cancelled'   => 'Отменена',
     ];
     return $map[$s] ?? $s;
 }
@@ -411,6 +413,7 @@ function statusLabel($s) {
         .request-card { background:#fff; border-radius:12px; padding:16px; box-shadow:0 4px 15px rgba(99,102,241,0.08); margin-bottom:12px; }
         .request-status { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:600; }
         .status-pending { background:#fef3c7; color:#92400e; }
+        .status-in_progress { background:#dbeafe; color:#1e40af; }
         .status-accepted { background:#dcfce7; color:#166534; }
         .status-rejected { background:#fee2e2; color:#991b1b; }
         .status-cancelled { background:#e2e8f0; color:#475569; }
@@ -753,20 +756,24 @@ function statusLabel($s) {
                             </span>
                             <span class="offer-meta"><?= htmlspecialchars($r['created_at']) ?></span>
                         </p>
-                        <?php if ($r['status'] === 'pending'): ?>
-                            <form method="POST" action="request_action.php" style="display:inline-block; margin-top:8px;">
-                                <input type="hidden" name="action" value="accept">
-                                <input type="hidden" name="request_id" value="<?= (int) $r['id'] ?>">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
-                                <button type="submit" class="btn" style="background:#22c55e;">Принять</button>
-                            </form>
-                            <form method="POST" action="request_action.php" style="display:inline-block; margin-top:8px;">
-                                <input type="hidden" name="action" value="reject">
-                                <input type="hidden" name="request_id" value="<?= (int) $r['id'] ?>">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
-                                <button type="submit" class="btn" style="background:#ef4444;">Отклонить</button>
-                            </form>
-                        <?php endif; ?>
+
+                        <!-- === СМЕНА СТАТУСА В ЛЮБОЕ ВРЕМЯ === -->
+                        <form method="POST" action="request_action.php" style="margin-top:10px;">
+                            <input type="hidden" name="action" value="set_status">
+                            <input type="hidden" name="request_id" value="<?= (int) $r['id'] ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                            <div class="form-group" style="margin-bottom:8px;">
+                                <label for="status_<?= (int) $r['id'] ?>">Статус:</label>
+                                <select name="new_status" id="status_<?= (int) $r['id'] ?>">
+                                    <option value="pending"     <?= $r['status'] === 'pending' ? 'selected' : '' ?>>Ожидает</option>
+                                    <option value="in_progress" <?= $r['status'] === 'in_progress' ? 'selected' : '' ?>>В работе</option>
+                                    <option value="accepted"    <?= $r['status'] === 'accepted' ? 'selected' : '' ?>>Принята</option>
+                                    <option value="rejected"    <?= $r['status'] === 'rejected' ? 'selected' : '' ?>>Отклонена</option>
+                                    <option value="cancelled"   <?= $r['status'] === 'cancelled' ? 'selected' : '' ?>>Отменена</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn">Обновить статус</button>
+                        </form>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
@@ -789,14 +796,14 @@ function statusLabel($s) {
                             </span>
                             <span class="offer-meta"><?= htmlspecialchars($r['created_at']) ?></span>
                         </p>
-                        <?php if ($r['status'] === 'pending'): ?>
-                            <form method="POST" action="request_action.php" onsubmit="return confirm('Отменить заявку?');" style="margin-top:8px;">
-                                <input type="hidden" name="action" value="cancel">
-                                <input type="hidden" name="request_id" value="<?= (int) $r['id'] ?>">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
-                                <button type="submit" class="btn" style="background:#64748b;">Отменить</button>
-                            </form>
-                        <?php endif; ?>
+
+                        <!-- === ОТМЕНА В ЛЮБОЕ ВРЕМЯ === -->
+                        <form method="POST" action="request_action.php" onsubmit="return confirm('Отменить заявку?');" style="margin-top:8px;">
+                            <input type="hidden" name="action" value="cancel">
+                            <input type="hidden" name="request_id" value="<?= (int) $r['id'] ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                            <button type="submit" class="btn" style="background:#64748b;">Отменить</button>
+                        </form>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
